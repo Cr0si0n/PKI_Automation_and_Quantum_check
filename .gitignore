@@ -1,0 +1,10 @@
+# Exports contain hostnames and IPs from your Tenable tenant
+*.csv
+*.xlsx
+# Never commit credentials
+.env
+*.env
+# Python
+__pycache__/
+*.pyc
+.venv/

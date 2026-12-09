@@ -1,0 +1,3 @@
+anthropic>=0.40
+cryptography>=42
+openpyxl>=3.1
