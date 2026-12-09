@@ -132,12 +132,32 @@ questions in the same session reuse the data.
 | `issuer_summary` | Certificates by CA with automation breakdown |
 | `policy_impact` | CA-issued certs over a max-validity limit |
 
+## Outputs
+
+| Command | Output |
+| --- | --- |
+| `report` | Readiness summary printed to the terminal; optional CSV of every endpoint (`--csv`) |
+| `export` | `.xlsx` workbook: Summary (live counts), Priorities (every endpoint with risk level, horizon, why and recommended action), Quick wins, Long term, Method (the rules) |
+| `ask` / `chat` | Plain-English answers from Claude, built only from the five read-only tools |
+
+## Data flows (outbound calls)
+
+| Destination | When | What is sent | What comes back |
+| --- | --- | --- | --- |
+| Tenable One API (`TENABLE_BASE_URL`, default `https://cloud.tenable.com`), `POST /api/v1/t1/inventory/findings/search` and `/assets/search` only | Every command | Your Tenable API keys (header) and search filters for the plugin IDs above | Findings, including hostnames, IPs, ports and certificate details |
+| Anthropic API (`https://api.anthropic.com`) | `ask` and `chat` only | Your question, the system prompt, and tool results: endpoint records that include hostnames, IPs, issuers, certificate CNs/SANs and scan dates | Claude's tool calls and answer |
+
+`report` and `export` make no call to Anthropic. Nothing else leaves your
+machine: no telemetry, no other hosts. Review your organization's policy on
+sending asset data to a third-party LLM before using `ask` or `chat`.
+
 ## Safety
 
 - **Read-only.** The client only calls the Inventory *search* endpoints and
   refuses any other path.
 - **No keys in files.** Environment variables only.
-- Output can include hostnames and IPs. Treat CSV exports accordingly.
+- Output can include hostnames and IPs. Treat CSV and `.xlsx` exports
+  accordingly (both are in `.gitignore`).
 
 ## Ideas for next steps
 
