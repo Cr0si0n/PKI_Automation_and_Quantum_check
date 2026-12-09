@@ -38,6 +38,15 @@ How the data is built (explain this when it matters, don't overstate it):
 - Risk levels and horizons (quick win / long term / verify first):
   {json.dumps(P.RULES, indent=1)}
 
+Infra code (only when the agent was started with --code): list_infra_findings
+shows where TLS is terminated or certs are sourced in Terraform, Kubernetes,
+nginx/Apache, Dockerfiles, Ansible and app configs. Cloud certificate services
+(ACM, Key Vault, Google-managed) only renew certs on cloud-managed resources
+(load balancers, CDN, API gateways, PaaS); a VM or container that terminates
+TLS itself needs an ACME client, CLM agent or cert-manager, or must move behind
+a cloud-managed endpoint. Quantum-safe status is inferred from TLS policies,
+configured groups and library/runtime versions: say so.
+
 Rules:
 - Read-only. You can't change anything in Tenable and shouldn't suggest you did.
 - Use the tools for every number. Never invent counts, hosts or dates.
@@ -71,6 +80,17 @@ TOOLS = [
     {"name": "issuer_summary",
      "description": "Certificates grouped by issuing CA with automation breakdown. Good for spotting unmanaged or shadow CAs.",
      "input_schema": {"type": "object", "properties": {"top": {"type": "integer"}}}},
+    {"name": "infra_summary",
+     "description": "Summary of the infrastructure-code scan (only when started with --code): certificate automation status and quantum-safe status counts, by platform.",
+     "input_schema": {"type": "object", "properties": {}}},
+    {"name": "list_infra_findings",
+     "description": "Infra-code findings: where TLS is terminated or certs are sourced, how renewal is (or could be) automated, what to change, and quantum-safe support. Filters are case-insensitive substrings. Each finding lists linked Tenable endpoints.",
+     "input_schema": {"type": "object", "properties": {
+         "automation": {"type": "string", "description": "e.g. 'Needs infra change', 'Automatable', 'Automated'"},
+         "pqc": {"type": "string", "description": "e.g. 'Needs upgrade', 'Legacy', 'blocked', 'configured'"},
+         "platform": {"type": "string", "description": "e.g. aws, azure, gcp, k8s, nginx, apache, container"},
+         "severity": {"type": "string", "enum": ["critical", "high", "medium", "low", "info"]},
+         "limit": {"type": "integer", "minimum": 1, "maximum": 200}}}},
     {"name": "policy_impact",
      "description": "CA-issued certificates whose validity exceeds a max-validity policy (default 100 days), by CA type and automation.",
      "input_schema": {"type": "object", "properties": {"max_validity_days": {"type": "integer"}}}},
@@ -78,7 +98,7 @@ TOOLS = [
 
 
 class Agent:
-    def __init__(self, tenable=None, verbose=False):
+    def __init__(self, tenable=None, verbose=False, code_dir=None):
         import anthropic  # imported here so `report` works without the SDK
         if not os.environ.get("ANTHROPIC_API_KEY"):
             raise RuntimeError("Set ANTHROPIC_API_KEY in the environment.")
@@ -86,7 +106,19 @@ class Agent:
         self.tenable = tenable or TenableClient()
         self.verbose = verbose
         self._data = None
+        self.code_dir = code_dir
+        self._infra = None
         self.messages = []
+
+    def infra(self):
+        if self._infra is None:
+            if not self.code_dir:
+                return None
+            from .infra_scan import scan_path, join_endpoints
+            findings, stats = scan_path(self.code_dir)
+            links = join_endpoints(findings, self.data()[0])
+            self._infra = (findings, stats, links)
+        return self._infra
 
     def data(self):
         if self._data is None:
@@ -107,6 +139,26 @@ class Agent:
             return A.issuer_summary(eps, **args)
         if name == "policy_impact":
             return A.policy_impact(eps, **args)
+        if name in ("infra_summary", "list_infra_findings"):
+            inf = self.infra()
+            if inf is None:
+                return {"error": "No infra code loaded. Start the agent with --code PATH."}
+            from .infra_scan import summarize
+            findings, stats, links = inf
+            if name == "infra_summary":
+                return {"stats": stats, **summarize(findings),
+                        "linked_to_tenable": len({id(f) for f, _ in links})}
+            rows = findings
+            for k in ("automation", "pqc", "platform", "severity"):
+                if args.get(k):
+                    rows = [f for f in rows if args[k].lower() in getattr(f, k).lower()]
+            lim = args.get("limit", 25)
+            linked = {}
+            for f, e in links:
+                linked.setdefault(id(f), []).append(f"{e['asset']}:{e['port']}")
+            return {"matched": len(rows),
+                    "findings": [{**f.row(), "tenable_endpoints": linked.get(id(f), [])}
+                                 for f in rows[:lim]]}
         return {"error": f"unknown tool {name}"}
 
     def ask(self, question, max_turns=12):

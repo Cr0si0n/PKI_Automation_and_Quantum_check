@@ -112,7 +112,45 @@ def _plan_sheet(wb, quick):
     return ws
 
 
-def write(endpoints, meta, path):
+INFRA_COLS = [("Severity", "severity", 9), ("Platform", "platform", 18),
+              ("Component", "component", 34), ("Automation", "automation", 30),
+              ("What to change for automation", "automation_detail", 60),
+              ("Quantum-safe status", "pqc", 28), ("Quantum-safe detail", "pqc_detail", 60),
+              ("Hostnames", "hostnames", 28), ("Tenable endpoints", "tenable", 30),
+              ("File", "file", 34), ("Line", "line", 6)]
+SEV_FILL = {"critical": "F4C7C3", "high": "FCE8B2", "medium": "FFF7CC", "low": "D9EAD3"}
+
+
+def _infra_sheet(wb, findings, links):
+    ws = wb.create_sheet("Infra code")
+    linked = {}
+    for f, e in links:
+        linked.setdefault(id(f), set()).add(f"{e['asset']}:{e['port']}")
+    ws.append([h for h, _, _ in INFRA_COLS])
+    for f in findings:
+        r = f.row()
+        r["tenable"] = ", ".join(sorted(linked.get(id(f), [])))
+        ws.append([r.get(k) for _, k, _ in INFRA_COLS])
+    for i, (_, _, w) in enumerate(INFRA_COLS, 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    for c in ws[1]:
+        c.fill = HDR_FILL
+        c.font = BOLD
+    for r in range(2, len(findings) + 2):
+        sv = ws.cell(r, 1)
+        if sv.value in SEV_FILL:
+            sv.fill = PatternFill("solid", fgColor=SEV_FILL[sv.value])
+        for c in (5, 7):
+            ws.cell(r, c).alignment = Alignment(wrap_text=True, vertical="top")
+    ws.freeze_panes = "D2"
+    if findings:
+        t = Table(displayName="Infra_code", ref=f"A1:{get_column_letter(len(INFRA_COLS))}{len(findings) + 1}")
+        t.tableStyleInfo = TableStyleInfo(name="TableStyleLight1", showRowStripes=False)
+        ws.add_table(t)
+    return ws
+
+
+def write(endpoints, meta, path, infra=None):
     P.apply(endpoints)
     rows = _rows(endpoints)
     wb = Workbook()
@@ -179,6 +217,9 @@ def write(endpoints, meta, path):
     _table_sheet(wb, "Priorities", rows)
     _table_sheet(wb, "Quick wins", [e for e in rows if e["horizon"] == P.QUICK])
     _table_sheet(wb, "Long term", [e for e in rows if e["horizon"] == P.LONG])
+    if infra is not None:
+        from .infra_scan import join_endpoints
+        _infra_sheet(wb, infra, join_endpoints(infra, endpoints))
 
     m = wb.create_sheet("Method")
     m.append(["How rows are classified"])

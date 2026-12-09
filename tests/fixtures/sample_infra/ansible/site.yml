@@ -1,0 +1,6 @@
+- hosts: web
+  tasks:
+    - name: deploy cert
+      copy:
+        src: files/intranet.crt
+        dest: /etc/ssl/certs/intranet.crt
