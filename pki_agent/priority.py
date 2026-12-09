@@ -137,7 +137,7 @@ def classify(e):
         acts.append("Enroll in CLM / ACME for automated renewal")
     v = e.get("tls_versions") or ""
     if t["ssl"] or (t["known"] and not t["modern"]):
-        acts.append("Disable SSL/TLS 1.0-1.1; enable TLS 1.2+ (1.3 for PQC)")
+        acts.append("Disable SSL/TLS 1.0-1.1 and enable TLS 1.2+ (1.3 for PQC)")
     elif "TLSv1.0" in v or "TLSv1.1" in v:
         acts.append("Disable TLS 1.0/1.1 (still enabled alongside 1.2)")
     if t["modern"] and not t["tls13"]:

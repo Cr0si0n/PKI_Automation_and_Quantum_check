@@ -101,7 +101,7 @@ Keys are read from environment variables only. Nothing writes them to disk.
 # Report without an LLM (also exports every endpoint to CSV)
 python3 -m pki_agent report --csv endpoints.csv
 
-# Prioritized workbook: Summary, Priorities, Quick wins, Long term, Method
+# Prioritized workbook: Summary, Quick-win plan, Priorities, Quick wins, Long term, Method
 python3 -m pki_agent export priorities.xlsx
 
 # One question
@@ -137,7 +137,7 @@ questions in the same session reuse the data.
 | Command | Output |
 | --- | --- |
 | `report` | Readiness summary printed to the terminal; optional CSV of every endpoint (`--csv`) |
-| `export` | `.xlsx` workbook: Summary (live counts), Priorities (every endpoint with risk level, horizon, why and recommended action), Quick wins, Long term, Method (the rules) |
+| `export` | `.xlsx` workbook: Summary (live counts), Quick-win plan (each fix type with live endpoint counts, how-to steps, verification and effort), Priorities (every endpoint with risk level, horizon, why and recommended action), Quick wins, Long term, Method (the rules) |
 | `ask` / `chat` | Plain-English answers from Claude, built only from the five read-only tools |
 
 ## Data flows (outbound calls)

@@ -12,6 +12,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from . import analysis as A
 from . import priority as P
+from .playbook import PLAYBOOK, steps_text
 
 COLS = [  # (header, key, width)
     ("Risk level", "risk_level", 12), ("Horizon", "horizon", 12),
@@ -68,6 +69,46 @@ def _table_sheet(wb, name, rows, first=False):
         t = Table(displayName=name.replace(" ", "_"), ref=ref)
         t.tableStyleInfo = TableStyleInfo(name="TableStyleLight1", showRowStripes=False)
         ws.add_table(t)
+    return ws
+
+
+def _plan_sheet(wb, quick):
+    """One row per quick-win action: live counts, steps, verification, effort."""
+    ws = wb.create_sheet("Quick-win plan")
+    n = len(quick) + 1
+    act = f"'Quick wins'!$F$2:$F${n}"
+    lvl = f"'Quick wins'!$A$2:$A${n}"
+    ws.append(["Quick-win plan: what to fix and how"])
+    ws["A1"].font = Font(bold=True, size=14)
+    ws.append(["Counts are live from the Quick wins tab. One endpoint can need several fixes. "
+               "To see the endpoints for a row, filter Quick wins by Recommended action "
+               "containing the phrase in the last column."])
+    ws.append([])
+    hdr = ["#", "Quick win", "Endpoints", "P1", "P2", "Why it matters", "How to do it",
+           "How to verify", "Effort and watch-outs", "Filter phrase"]
+    ws.append(hdr)
+    for c in ws[4]:
+        c.fill = HDR_FILL
+        c.font = BOLD
+    for i, item in enumerate(PLAYBOOK, 1):
+        cnt = "+".join(f'COUNTIF({act},"*{m}*")' for m in item["match"])
+        p1 = "+".join(f'COUNTIFS({act},"*{m}*",{lvl},"{P.P1}")' for m in item["match"])
+        p2 = "+".join(f'COUNTIFS({act},"*{m}*",{lvl},"{P.P2}")' for m in item["match"])
+        ws.append([i, item["title"], f"={cnt}", f"={p1}", f"={p2}", item["why"],
+                   steps_text(item), item["verify"], item["effort"], " / ".join(item["match"])])
+    r = ws.max_row
+    for row in ws.iter_rows(min_row=5, max_row=r):
+        for c in row:
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+    for col, w in zip("ABCDEFGHIJ", (4, 34, 10, 6, 6, 36, 80, 50, 32, 26)):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = "C5"
+    t = Table(displayName="Quick_win_plan", ref=f"A4:J{r}")
+    t.tableStyleInfo = TableStyleInfo(name="TableStyleLight1", showRowStripes=False)
+    ws.add_table(t)
+    ws.append([])
+    ws.append(["", "Also on many quick-win rows: 'Plan OpenSSL 3.5+ upgrade for PQC'. That is a "
+               "planning item for the Long term roadmap, not a quick fix."])
     return ws
 
 
@@ -134,6 +175,7 @@ def write(endpoints, meta, path):
     for c in "BCDE":
         ws.column_dimensions[c].width = 14
 
+    _plan_sheet(wb, [e for e in rows if e["horizon"] == P.QUICK])
     _table_sheet(wb, "Priorities", rows)
     _table_sheet(wb, "Quick wins", [e for e in rows if e["horizon"] == P.QUICK])
     _table_sheet(wb, "Long term", [e for e in rows if e["horizon"] == P.LONG])
